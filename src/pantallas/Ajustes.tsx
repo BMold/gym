@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useAviso } from '../componentes/Aviso';
 import { descargar } from '../componentes/descargar';
 import { CampoNumero, Confirmar } from '../componentes/Formulario';
-import { Pantalla, Seccion } from '../componentes/Pantalla';
+import { Pantalla, Plegable, Seccion } from '../componentes/Pantalla';
 import { guardarConfig, leerConfig } from '../datos/acciones';
 import { protegerDatos, type EstadoAlmacenamiento } from '../datos/almacenamiento';
 import { db } from '../datos/db';
@@ -31,10 +31,10 @@ export function Ajustes() {
         <p>Los datos están ligados a esta dirección. Si cambia, expórtalos antes.</p>
       </Seccion>
       {config && <FormConfig inicial={config} />}
-      <Seccion titulo="Borrar datos">
+      <div className="mt-2"><Plegable titulo="Borrar datos">
         <p>Borra entrenamientos, comidas, medidas y fotos, y vuelve a la rutina de ejemplo.</p>
         <Confirmar texto="Borrar todos los datos" pregunta="Se borrará todo, fotos incluidas. Solo podrás recuperarlo con una copia de seguridad." accion="Borrar todo" onConfirmar={() => borrarTodo(db)} />
-      </Seccion>
+      </Plegable></div>
     </Pantalla>
   );
 }
@@ -91,13 +91,14 @@ function FormConfig({ inicial }: { inicial: Config }) {
   const error = CAMPOS.some(([k]) => c[k] === undefined) ? 'Completa todos los valores.'
     : c.protMinPorKg! > c.protMaxPorKg! || c.ritmoMin! > c.ritmoMax! ? 'Un mínimo supera a su máximo.' : undefined;
   return (
-    <Seccion titulo="Valores de referencia">
+    <div className="mt-6"><Plegable titulo="Valores de referencia">
+      <p>Los usa la app para sus guías y sugerencias.</p>
       <form className="mt-2" onSubmit={(e) => { e.preventDefault(); if (!error) void guardarConfig(c as Config).then(() => avisar({ texto: 'Valores guardados' })); }}>
         <div className="grid grid-cols-2 items-end gap-3">{CAMPOS.map(([k, n]) => <CampoNumero key={k} etiqueta={n} valor={c[k]} onChange={(v) => setC((x) => ({ ...x, [k]: v }))} />)}</div>
         {error && <p role="alert" className="mt-2 text-rojo">{error}</p>}
         <div className="mt-3 flex flex-wrap gap-2"><button className="boton" disabled={!!error}>Guardar valores</button>
           <button type="button" className="enlace px-2" onClick={() => setC(CONFIG_INICIAL)}>Usar los iniciales</button></div>
       </form>
-    </Seccion>
+    </Plegable></div>
   );
 }

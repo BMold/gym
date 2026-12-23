@@ -9,7 +9,7 @@ export function ProveedorAviso({ children }: { children: ReactNode }) {
   const avisar = useCallback((x: Mensaje) => setM(x), []);
   useEffect(() => {
     if (!m) return;
-    const t = setTimeout(() => setM(undefined), 6000);
+    const t = setTimeout(() => setM(undefined), 4000);
     return () => clearTimeout(t);
   }, [m]);
   // Un guardado que falla (p. ej. sin espacio) nunca debe pasar desapercibido.

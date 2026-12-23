@@ -1,8 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { CampoNumero, Copiar, Etiqueta, Pegar } from '../componentes/Formulario';
-import { Pantalla, Seccion } from '../componentes/Pantalla';
+import { CampoNumero, Copiar, Etiqueta, PasoGuia, PegarRespuesta } from '../componentes/Formulario';
+import { Pantalla } from '../componentes/Pantalla';
 import { useHoy } from '../componentes/useHoy';
 import { nuevoId, PLAN_NUEVO } from '../datos/acciones';
 import { db } from '../datos/db';
@@ -21,17 +21,15 @@ export function Dictar() {
   if (r?.ok) return <Pantalla titulo="Revisa el entrenamiento" volver="/entrenar"><Revisar datos={r.datos} ejercicios={ejercicios} onVolver={() => setR(undefined)} /></Pantalla>;
   return (
     <Pantalla titulo="Pasar notas a registro" volver="/entrenar">
-      <Seccion titulo="Tus notas">
-        <div className="mt-2 space-y-3">
-          <Etiqueta texto="Escribe o dicta lo que hiciste">
-            <textarea className="campo h-32 py-2" placeholder="Hack squat 80 kilos, 3 series de 8, me quedaban 2" value={notas} onChange={(e) => setNotas(e.target.value)} />
-          </Etiqueta>
-          {notas.trim() ? <Copiar clase="boton-sec w-full" texto={promptEntrenamiento(ejercicios.map((e) => e.nombre), notas)}>Copiar prompt</Copiar>
-            : <button type="button" className="boton-sec w-full" disabled>Copiar prompt</button>}
-          <p>Pégalo en Claude y trae aquí su respuesta.</p>
-        </div>
-      </Seccion>
-      <Seccion titulo="Respuesta"><div className="mt-2"><Pegar texto={texto} setTexto={setTexto} error={r && !r.ok ? r.error : undefined} onLeer={(t) => setR(leerEntrenamiento(t))} /></div></Seccion>
+      <ol className="pt-6">
+        <PasoGuia n={1} titulo="Escribe o dicta lo que hiciste">
+          <textarea aria-label="Tus notas" className="campo h-32 py-2" placeholder="Hack squat 80 kilos, 3 series de 8, me quedaban 2" value={notas} onChange={(e) => setNotas(e.target.value)} />
+          {notas.trim() ? <Copiar clase="boton-sec w-full bg-white" texto={promptEntrenamiento(ejercicios.map((e) => e.nombre), notas)}>Copiar instrucciones</Copiar>
+            : <button type="button" className="boton-sec w-full" disabled>Copiar instrucciones</button>}
+        </PasoGuia>
+        <PasoGuia n={2} titulo="Pégalas en Claude"><p className="text-gris">Cuando responda, copia su respuesta completa.</p></PasoGuia>
+        <PasoGuia n={3} titulo="Vuelve y pega la respuesta"><PegarRespuesta texto={texto} setTexto={setTexto} error={r && !r.ok ? r.error : undefined} onLeer={(t) => setR(leerEntrenamiento(t))} /></PasoGuia>
+      </ol>
     </Pantalla>
   );
 }

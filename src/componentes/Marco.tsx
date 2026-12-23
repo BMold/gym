@@ -13,6 +13,8 @@ const secciones: { ruta: string; nombre: string; icono: NombreIcono }[] = [
 
 export function Marco() {
   const { pathname } = useLocation();
+  // Al entrenar se oculta la barra: deja sitio para el descanso y el botón de guardar.
+  const entrenando = pathname.startsWith('/entrenar/sesion/');
   // Con llaves: en Chrome reciente scrollTo devuelve una promesa y React la tomaría como limpieza.
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   return (
@@ -21,7 +23,7 @@ export function Marco() {
       <div className="fixed inset-x-0 bottom-0 z-10">
         <AvisoVersion />
         <BarraDescanso />
-        <nav aria-label="Secciones" className="border-t border-linea bg-white pb-[env(safe-area-inset-bottom)]">
+        {entrenando ? <div className="h-[env(safe-area-inset-bottom)] bg-white" /> : <nav aria-label="Secciones" className="border-t border-linea bg-white pb-[env(safe-area-inset-bottom)]">
           <ul className="mx-auto grid max-w-xl grid-cols-4">
             {secciones.map((s) => (
               <li key={s.ruta}>
@@ -34,7 +36,7 @@ export function Marco() {
               </li>
             ))}
           </ul>
-        </nav>
+        </nav>}
       </div>
     </div>
   );

@@ -5,7 +5,7 @@ import { estancado, fuerzaPorSesion, unRM } from './fuerza';
 import { leerNumero } from './numeros';
 import { kcalNoCuadra, metaEn, porDia, promedio, reescalar } from './nutricion';
 import { ajusteSugerido, gasto, pesoSuavizado, ritmo, vTaper } from './peso';
-import { sugerir } from './progresion';
+import { minutosEstimados, sugerir } from './progresion';
 import { resumenMensual } from './resumen';
 import type { Comida, Ejercicio, Item, Serie } from './tipos';
 import { volumen } from './volumen';
@@ -32,6 +32,9 @@ describe('progresión', () => {
   it('primera sesión: sin peso sugerido', () => {
     expect(sugerir(plan, 2.5, [])).toEqual({ tipo: 'primera', series: Array(3).fill({ pesoKg: undefined, reps: 6 }) });
     expect(sugerir(plan, 2.5, [s(20, 10, 5, true)]).tipo).toBe('primera');
+  });
+  it('estima la duración del día', () => {
+    expect(minutosEstimados([{ series: 3, descansoSeg: 120 }, { series: 3, descansoSeg: 60 }])).toBe(15); // 13 min
   });
   it('sin incremento sigue sumando repeticiones', () => {
     expect(sugerir(plan, 0, [s(0, 10), s(0, 10), s(0, 10)]).series[0]).toEqual({ pesoKg: 0, reps: 11 });

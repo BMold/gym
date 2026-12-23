@@ -1,5 +1,9 @@
 import type { EjercicioDeRutina, Serie } from './tipos';
 
+/** Duración aproximada de un día: 40 s por serie más el descanso, redondeado a 5 min. */
+export const minutosEstimados = (ejercicios: Pick<EjercicioDeRutina, 'series' | 'descansoSeg'>[]) =>
+  Math.max(5, Math.round(ejercicios.reduce((t, e) => t + e.series * (40 + e.descansoSeg), 0) / 300) * 5);
+
 type SerieBase = Pick<Serie, 'pesoKg' | 'reps' | 'rir' | 'calentamiento'>;
 export interface SerieSugerida { pesoKg: number | undefined; reps: number }
 export interface Sugerencia {

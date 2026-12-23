@@ -3,7 +3,8 @@ import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useAviso } from '../componentes/Aviso';
 import { CampoNumero, Confirmar, Copiar, Etiqueta } from '../componentes/Formulario';
-import { Pantalla, Seccion } from '../componentes/Pantalla';
+import { Icono } from '../componentes/Icono';
+import { Fila, Grupo, Pantalla, Seccion } from '../componentes/Pantalla';
 import { guardarMedicion } from '../componentes/PesoRapido';
 import { useHoy } from '../componentes/useHoy';
 import { leerConfig } from '../datos/acciones';
@@ -19,29 +20,73 @@ import { LISTA_MUSCULOS, MUSCULOS, volumen } from '../dominio/volumen';
 import { Fotos } from './Fotos';
 
 const Grafica = lazy(() => import('../componentes/Grafica'));
-const PESTANAS = { peso: 'Peso', medidas: 'Medidas', fuerza: 'Fuerza', volumen: 'Volumen', fotos: 'Fotos', resumen: 'Resumen' };
-type Pestana = keyof typeof PESTANAS;
+const VISTAS = { peso: 'Peso', medidas: 'Medidas', fuerza: 'Fuerza', volumen: 'Series por músculo', fotos: 'Fotos', resumen: 'Resumen del mes' };
+type Vista = keyof typeof VISTAS;
 
 export function Progreso() {
-  const [q, setQ] = useSearchParams();
-  const actual = (q.get('ver') ?? 'peso') as Pestana;
-  const vistas: Record<Pestana, ReactNode> = { peso: <Peso />, medidas: <Medidas />, fuerza: <Fuerza />, volumen: <Volumen />, fotos: <Fotos />, resumen: <Resumen /> };
+  const ver = useSearchParams()[0].get('ver');
+  if (!ver || !(ver in VISTAS)) return <Pantalla titulo="Progreso"><Indice /></Pantalla>;
+  const vistas: Record<Vista, ReactNode> = { peso: <Peso />, medidas: <Medidas />, fuerza: <Fuerza />, volumen: <Volumen />, fotos: <Fotos />, resumen: <Resumen /> };
+  return <Pantalla titulo={VISTAS[ver as Vista]} volver="/progreso">{vistas[ver as Vista]}</Pantalla>;
+}
+
+/** Trazo pequeño del peso suavizado; los valores se leen en la vista de peso. */
+function Trazo({ valores }: { valores: number[] }) {
+  const min = Math.min(...valores), rango = Math.max(...valores) - min || 1;
+  const puntos = valores.map((v, i) => `${(i / (valores.length - 1)) * 100},${36 - ((v - min) / rango) * 32}`).join(' ');
+  return <svg aria-hidden="true" viewBox="0 0 100 40" preserveAspectRatio="none" className="mt-3 h-14 w-full"><polyline points={puntos} fill="none" stroke="#1b4fa8" strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" /></svg>;
+}
+
+const fraseRitmo = (r: number, min: number, max: number) =>
+  `${r < min ? (r < 0 ? 'Estás bajando de peso' : 'Subes más lento que tu rango') : r > max ? 'Subes más rápido que tu rango' : 'Subes a buen ritmo'}: ${conSigno(r, 2)} % por semana`;
+
+/** Una respuesta corta por tema; el detalle está al tocar. */
+function Indice() {
+  const hoy = useHoy();
+  const d = useLiveQuery(async () => {
+    const med = await db.mediciones.orderBy('fecha').toArray();
+    const pesos = med.filter((m) => m.pesoKg !== undefined);
+    const ejercicios = await db.ejercicios.toArray();
+    const series = await db.series.toArray();
+    const fuerza = [...Map.groupBy(series, (x) => x.ejercicioId).values()].map(fuerzaPorSesion).filter((p) => p.length > 1);
+    const [lunes, domingo] = [semanaDe(hoy)[0]!, semanaDe(hoy)[6]!];
+    const deSemana = series.filter((x) => x.fecha >= lunes && x.fecha <= domingo);
+    return {
+      pesos, config: await leerConfig(), ritmo: ritmo(pesos, hoy), suave: pesoSuavizado(pesos, hoy) ?? pesos.at(-1)?.pesoKg,
+      linea: pesos.filter((m) => m.fecha > sumarDias(hoy, -90)).flatMap((m) => pesoSuavizado(pesos, m.fecha) ?? []),
+      taper: med.map(vTaper).filter((x) => x !== undefined).at(-1),
+      suben: fuerza.filter((p) => p.at(-1)!.rm > p[0]!.rm).length, conFuerza: fuerza.length, parados: fuerza.filter((p) => estancado(p)).length,
+      musculos: Object.values(volumen(deSemana, ejercicios)).filter((v) => v > 0).length, fotos: await db.fotos.count(),
+    };
+  }, [hoy]);
+  if (!d) return null;
   return (
-    <Pantalla titulo="Progreso" cabecera={
-      <nav aria-label="Vistas de progreso" className="-mx-1 mt-4 grid grid-cols-3 gap-1">
-        {Object.entries(PESTANAS).map(([k, n]) => (
-          <button key={k} type="button" aria-current={k === actual ? 'page' : undefined} onClick={() => setQ({ ver: k }, { replace: true })}
-            className="min-h-11 rounded-lg font-medium aria-[current=page]:bg-white aria-[current=page]:font-bold aria-[current=page]:text-azul">{n}</button>
-        ))}
-      </nav>}>
-      {vistas[actual] ?? vistas.peso}
-    </Pantalla>
+    <>
+      <Link to="/progreso?ver=peso" className="mt-5 block rounded-xl bg-white p-4 text-gris">
+        <span className="flex items-center justify-between">Peso<Icono nombre="sig" clase="size-5" /></span>
+        {d.suave === undefined ? <span className="block text-xl font-bold text-tinta">Registra tu primer peso</span> : (
+          <>
+            <span className="block text-3xl font-extrabold text-tinta [font-stretch:118%]">{formato(d.suave)} kg</span>
+            <span className="block">{d.ritmo === undefined ? 'Pésate al menos 3 días por semana para ver tu ritmo' : fraseRitmo(d.ritmo, d.config.ritmoMin, d.config.ritmoMax)}</span>
+            {d.linea.length > 1 && <Trazo valores={d.linea} />}
+          </>
+        )}
+      </Link>
+      <div className="mt-3"><Grupo>
+        <Fila titulo="Fuerza" a="/progreso?ver=fuerza" detalle={!d.conFuerza ? 'Aparece al repetir un ejercicio en otra sesión'
+          : `${d.suben} de ${d.conFuerza} ejercicios mejoran${d.parados ? `, ${d.parados} sin avance` : ''}`} />
+        <Fila titulo="Series por músculo" a="/progreso?ver=volumen" detalle={d.musculos ? `${d.musculos} de ${LISTA_MUSCULOS.length} músculos trabajados esta semana` : 'Sin series esta semana'} />
+        <Fila titulo="Medidas" a="/progreso?ver=medidas" detalle={d.taper ? `Hombros / cintura: ${formato(d.taper, 2)}` : 'Cintura, hombros, pecho, brazo y muslo'} />
+        <Fila titulo="Fotos" a="/progreso?ver=fotos" detalle={d.fotos ? `${d.fotos} guardadas` : 'Compara tu antes y después'} />
+      </Grupo></div>
+      <div className="mt-3"><Grupo><Fila titulo="Resumen del mes" a="/progreso?ver=resumen" detalle="Para que Claude analice tus datos" /></Grupo></div>
+    </>
   );
 }
 
 function Dato({ nombre, valor, nota }: { nombre: string; valor: string; nota?: string | undefined }) {
   return (
-    <div className="border-b border-linea py-3 last:border-0">
+    <div className="border-b border-linea px-4 py-3 last:border-0">
       <dt>{nombre}</dt><dd className="text-xl font-bold text-tinta">{valor}</dd>{nota && <dd>{nota}</dd>}
     </div>
   );
@@ -63,8 +108,9 @@ function Peso() {
   const ajuste = d.meta && ajusteSugerido(med, hoy, c, d.meta.desde);
   return (
     <>
+      <FormMedicion campos={['pesoKg']} titulo="Registrar peso" />
       <Seccion titulo="Peso en el tiempo">
-        {!med.length ? <p>Sin datos. Registra tu peso abajo; con 3 mediciones en una semana aparecerá la media.</p> : (
+        {!med.length ? <p>Sin datos. Registra tu peso; con 3 mediciones en una semana aparecerá la media.</p> : (
           <>
             <div className="mt-2 max-w-52"><Etiqueta texto="Periodo"><select className="campo" value={dias} onChange={(e) => setDias(Number(e.target.value))}>
               <option value={30}>Últimos 30 días</option><option value={90}>Últimos 90 días</option><option value={365}>Último año</option><option value={0}>Todo</option>
@@ -75,7 +121,7 @@ function Peso() {
         )}
       </Seccion>
       <Seccion titulo="Cómo vas">
-        <dl>
+        <dl className="rounded-xl bg-white">
           <Dato nombre="Media de 7 días" valor={suave ? `${formato(suave)} kg` : 'Faltan datos'} nota={suave ? undefined : 'Necesita 3 mediciones en los últimos 7 días.'} />
           <Dato nombre="Ritmo semanal" valor={r === undefined ? 'Faltan datos' : `${conSigno(r, 2)} %`} nota={r === undefined
             ? 'Necesita 3 mediciones en cada una de las últimas dos semanas.'
@@ -84,13 +130,12 @@ function Peso() {
             ? `Según 14 días: ${g.diasConComida} con comida y ${conSigno(g.cambioKg)} kg.` : 'Necesita 14 días con peso regular y comida registrada en al menos 12.'} />
         </dl>
         {ajuste !== undefined && (
-          <div className="border-l-4 border-amarillo pl-3 text-tinta">
+          <div className="mt-3 border-l-4 border-amarillo pl-3 text-tinta">
             <p>Llevas dos semanas fuera del rango. Sugerencia: {conSigno(ajuste, 0)} kcal al día. Tú decides.</p>
             <Link className="enlace" to="/comida/metas">Revisar metas</Link>
           </div>
         )}
       </Seccion>
-      <FormMedicion campos={['pesoKg']} titulo="Registrar peso" />
       <ListaMediciones />
     </>
   );
@@ -106,21 +151,24 @@ function FormMedicion({ campos, titulo }: { campos: Medida[]; titulo: string }) 
   const [fecha, setFecha] = useState(hoy);
   const [v, setV] = useState<Partial<Record<Medida, number | undefined>>>({});
   const [version, setVersion] = useState(0);
+  const [abierto, setAbierto] = useState(false);
   const cambios = Object.fromEntries(campos.flatMap((c) => (v[c] ? [[c, v[c]]] : []))) as Partial<Record<Medida, number>>;
   const hay = Object.keys(cambios).length > 0;
+  if (!abierto) return <button type="button" className="boton mt-5 min-h-14 w-full text-lg" onClick={() => { setFecha(hoy); setAbierto(true); }}>{titulo}</button>;
   return (
     <Seccion titulo={titulo}>
-      <form className="mt-2 space-y-3" onSubmit={(e) => {
+      <form className="space-y-3 rounded-xl bg-white p-4" onSubmit={(e) => {
         e.preventDefault();
         if (!hay || !fecha) return;
-        void guardarMedicion(fecha, cambios).then(() => { setV({}); setVersion(version + 1); avisar({ texto: 'Medición guardada' }); });
+        void guardarMedicion(fecha, cambios).then(() => { setV({}); setVersion(version + 1); setAbierto(false); avisar({ texto: 'Medición guardada' }); });
       }}>
         <div className="grid grid-cols-2 gap-3">
           <Etiqueta texto="Fecha"><input type="date" className="campo" required max={hoy} value={fecha} onChange={(e) => setFecha(e.target.value)} /></Etiqueta>
           {campos.map((c) => <CampoNumero key={`${c}${version}`} etiqueta={`${MEDIDAS[c]} (${c === 'pesoKg' ? 'kg' : 'cm'})`} valor={v[c]} onChange={(n) => setV((x) => ({ ...x, [c]: n }))} />)}
         </div>
         {campos.length > 1 && <p>Llena solo las que hayas medido.</p>}
-        <button className="boton w-full" disabled={!hay}>Guardar medición</button>
+        <div className="grid grid-cols-[1fr_auto] gap-2"><button className="boton" disabled={!hay}>Guardar medición</button>
+          <button type="button" className="boton-sec" onClick={() => { setV({}); setAbierto(false); }}>Cancelar</button></div>
       </form>
     </Seccion>
   );
@@ -133,10 +181,10 @@ function ListaMediciones() {
   return (
     <Seccion titulo="Mediciones guardadas">
       <p>Para corregir una, guarda otra con la misma fecha.</p>
-      <ul className="divide-y divide-linea">
+      <ul className="mt-2 divide-y divide-linea rounded-xl bg-white px-4">
         {med.slice(0, n).map((m) => (
           <li key={m.id} className="flex flex-wrap items-center justify-between gap-x-3">
-            <span className="py-2"><span className="block font-bold text-tinta">{fechaLarga(m.fecha)}</span>
+            <span className="min-w-0 flex-1 py-2"><span className="block font-bold text-tinta">{fechaLarga(m.fecha)}</span>
               {(Object.keys(MEDIDAS) as Medida[]).flatMap((c) => (m[c] === undefined ? [] : [`${MEDIDAS[c].toLowerCase()} ${formato(m[c])}`])).join(', ')}</span>
             <Confirmar texto="Borrar" pregunta={`¿Borrar la medición del ${fechaLarga(m.fecha).toLowerCase()}?`} accion="Borrar medición" onConfirmar={() => db.mediciones.delete(m.id)} />
           </li>
@@ -157,6 +205,7 @@ function Medidas() {
   const dec = campo === 'taper' ? 2 : 1;
   return (
     <>
+      <FormMedicion campos={DE_CINTA} titulo="Registrar medidas" />
       <Seccion titulo="Medidas en el tiempo">
         <div className="mt-2 mb-3"><Etiqueta texto="Medida">
           <select className="campo" value={campo} onChange={(e) => setCampo(e.target.value as Medida)}>
@@ -169,7 +218,6 @@ function Medidas() {
           </>
         ) : <p>{campo === 'taper' ? 'Sin datos. Mide hombros y cintura el mismo día para calcularlo.' : 'Sin datos de esta medida.'}</p>}
       </Seccion>
-      <FormMedicion campos={DE_CINTA} titulo="Registrar medidas" />
       <ListaMediciones />
     </>
   );
@@ -197,15 +245,13 @@ function Fuerza() {
         <Link className="enlace" to={`/entrenar/ejercicio/${actual.e.id}`}>Ver historial del ejercicio</Link>
       </Seccion>
       <Seccion titulo="Todos los ejercicios">
-        <ul className="divide-y divide-linea">
+        <Grupo>
           {d.map((x) => {
             const cambio = x.puntos.at(-1)!.rm - x.puntos[0]!.rm;
-            return (
-              <li key={x.e.id} className="py-2"><span className="block font-bold text-tinta">{x.e.nombre}</span>
-                {formato(x.puntos.at(-1)!.rm)} kg{x.puntos.length > 1 && `, ${conSigno(cambio)} kg desde el inicio`}{x.estancado && <span className="font-bold text-tinta">. Sin mejorar en 3 sesiones</span>}</li>
-            );
+            return <Fila key={x.e.id} titulo={x.e.nombre} valor={`${formato(x.puntos.at(-1)!.rm)} kg`} alTocar={() => { setElegido(x.e.id); window.scrollTo(0, 0); }}
+              accion="Ver" detalle={<>{x.puntos.length > 1 ? `${conSigno(cambio)} kg desde el inicio` : 'Una sola sesión'}{x.estancado && <span className="block font-bold text-tinta">Sin mejorar en 3 sesiones</span>}</>} />;
           })}
-        </ul>
+        </Grupo>
       </Seccion>
     </>
   );
@@ -226,7 +272,7 @@ function Volumen() {
   if (!d) return null;
   const max = Math.max(d.ref * 1.25, ...Object.values(d.v));
   return (
-    <Seccion titulo="Series por músculo">
+    <Seccion titulo="Semana">
       <div className="flex items-center justify-between">
         <button type="button" className="enlace" onClick={() => setAtras(atras + 1)}>Anterior</button>
         <p className="text-center text-tinta">{atras === 0 ? 'Esta semana' : `${formato(Number(ini.slice(8)))}/${ini.slice(5, 7)} al ${Number(fin.slice(8))}/${fin.slice(5, 7)}`}</p>
@@ -258,8 +304,8 @@ function Resumen() {
     comidas: await db.comidas.toArray(), mediciones: await db.mediciones.toArray(), actividades: await db.actividades.toArray(),
   }, hoy), [mes, hoy]);
   return (
-    <Seccion titulo="Resumen mensual">
-      <p>Cópialo y pégalo en Claude para que analice tu mes.</p>
+    <Seccion titulo="Analiza tu mes con Claude">
+      <p>Copia el resumen y pégalo en una conversación con Claude.</p>
       <div className="my-3"><Etiqueta texto="Mes"><input type="month" className="campo" max={hoy.slice(0, 7)} value={mes} onChange={(e) => { if (/^\d{4}-\d{2}$/.test(e.target.value) && e.target.value <= hoy.slice(0, 7)) setMes(e.target.value); }} /></Etiqueta></div>
       {texto && <><Copiar texto={texto} clase="boton w-full">Copiar resumen</Copiar>
         <pre className="mt-3 rounded-lg bg-white p-3 font-sans text-sm whitespace-pre-wrap text-tinta">{texto}</pre></>}

@@ -4,8 +4,9 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { Avance } from '../componentes/Avance';
 import { useAviso } from '../componentes/Aviso';
 import { EditorComida } from '../componentes/EditorComida';
-import { CampoNumero, Confirmar, Copiar, Etiqueta, Pegar } from '../componentes/Formulario';
-import { Pantalla, Seccion } from '../componentes/Pantalla';
+import { CampoNumero, Confirmar, Copiar, Etiqueta, PasoGuia, PegarRespuesta } from '../componentes/Formulario';
+import { Icono } from '../componentes/Icono';
+import { Fila, Grupo, Pantalla, Seccion } from '../componentes/Pantalla';
 import { useHoy } from '../componentes/useHoy';
 import { guardarComida, guardarMeta, horaActual, leerConfig, nuevoId, usarGuardada } from '../datos/acciones';
 import { db } from '../datos/db';
@@ -32,7 +33,6 @@ export function Comida() {
   const { hoy, fecha, sufijo } = useFecha();
   const navegar = useNavigate();
   const avisar = useAviso();
-  const [datos, setDatos] = useState('');
   const [todas, setTodas] = useState(false);
   const d = useLiveQuery(async () => ({
     comidas: (await db.comidas.where('fecha').equals(fecha).toArray()).sort((a, b) => a.hora.localeCompare(b.hora)),
@@ -44,62 +44,57 @@ export function Comida() {
 
   return (
     <Pantalla titulo="Comida" cabecera={
-      <div className="mt-2 flex items-center justify-between">
-        <button type="button" className="-ml-3 min-h-12 px-3 font-bold" onClick={() => ir(-1)}>Anterior</button>
-        <p>{fecha === hoy ? 'Hoy' : fechaLarga(fecha)}</p>
-        <button type="button" className="-mr-3 min-h-12 px-3 font-bold disabled:opacity-40" disabled={fecha === hoy} onClick={() => ir(1)}>Siguiente</button>
+      <div className="mt-2 flex items-center justify-between rounded-lg bg-white/15">
+        <button type="button" aria-label="Día anterior" className="grid size-12 place-items-center" onClick={() => ir(-1)}><Icono nombre="volver" /></button>
+        <p className="font-bold">{fecha === hoy ? 'Hoy' : fechaLarga(fecha)}</p>
+        <button type="button" aria-label="Día siguiente" className="grid size-12 place-items-center disabled:opacity-30" disabled={fecha === hoy} onClick={() => ir(1)}><Icono nombre="sig" /></button>
       </div>}>
       {d && (
         <>
-          <section className="border-b border-linea py-4" aria-label="Totales del día">
-            {d.comidas.length === 0 && <p className="text-gris">Sin datos en este día.</p>}
+          <section className="mt-3" aria-label="Totales del día">
+            {d.comidas.length === 0 && fecha !== hoy && <p className="text-gris">Sin datos en este día.</p>}
             {(d.comidas.length > 0 || d.meta) && (
               <>
                 <Avance nombre="Calorías" valor={t.kcal} meta={d.meta?.kcal} unidad="kcal" />
                 <Avance nombre="Proteína" valor={t.prot} meta={d.meta?.protG} unidad="g" />
-                <p className="mt-2 text-gris">{formato(t.carb, 0)} g carbohidratos, {formato(t.grasa, 0)} g grasa</p>
               </>
             )}
-            <Link className="enlace" to="/comida/metas">{d.meta ? 'Cambiar metas' : 'Definir metas'}</Link>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-gris">{d.comidas.length > 0 && `${formato(t.carb, 0)} g carb., ${formato(t.grasa, 0)} g grasa`}</p>
+              <Link className="enlace" to="/comida/metas">{d.meta ? 'Cambiar metas' : 'Definir metas'}</Link>
+            </div>
+          </section>
+          <section className="mt-2" aria-label="Añadir comida">
+            <h2 className="text-lg">Añadir comida</h2>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <Link className="flex min-h-20 flex-col items-center justify-center gap-1 rounded-xl bg-amarillo font-bold" to={`/comida/pegar${sufijo}`}><Icono nombre="camara" clase="size-7" />Con una foto</Link>
+              <Link className="flex min-h-20 flex-col items-center justify-center gap-1 rounded-xl bg-white font-bold" to={`/comida/nueva${sufijo}`}><Icono nombre="lapiz" clase="size-7" />A mano</Link>
+            </div>
           </section>
           <Seccion titulo="Mis comidas">
-            {!d.guardadas.length && <p>Marca "Añadir a Mis comidas" al guardar una y aquí la registrarás con un toque.</p>}
-            <ul className="mt-2 space-y-2">
-              {d.guardadas.slice(0, todas ? undefined : 5).map((g) => (
-                <li key={g.id} className="flex items-stretch gap-2">
-                  <button type="button" className="min-h-14 flex-1 rounded-lg bg-white px-4 py-2 text-left"
-                    onClick={() => void usarGuardada(g, fecha).then((deshacer) => avisar({ texto: `${g.nombre} registrada`, deshacer }))}>
-                    <span className="block font-bold text-tinta">{g.nombre}</span>{resumen(g.items)}
-                  </button>
-                  <Link className="enlace px-2" aria-label={`Editar ${g.nombre} en Mis comidas`} to={`/comida/guardada/${g.id}`}>Editar</Link>
-                </li>
-              ))}
-            </ul>
-            {d.guardadas.length > 5 && <button type="button" className="enlace" onClick={() => setTodas(!todas)}>{todas ? 'Ver menos' : `Ver las ${d.guardadas.length}`}</button>}
+            {!d.guardadas.length ? <p>Al guardar una comida, marca "Añadir a Mis comidas". Después la registras aquí con un toque.</p> : (
+              <ul className="space-y-2">
+                {d.guardadas.slice(0, todas ? undefined : 4).map((g) => (
+                  <li key={g.id} className="flex overflow-hidden rounded-xl bg-white">
+                    <button type="button" className="flex min-h-16 flex-1 items-center gap-3 px-4 py-2 text-left active:bg-linea/50"
+                      onClick={() => void usarGuardada(g, fecha).then((deshacer) => avisar({ texto: `${g.nombre} registrada`, deshacer }))}>
+                      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-azul text-white"><Icono nombre="mas" clase="size-5" /></span>
+                      <span><span className="block font-bold text-tinta">{g.nombre}</span>{resumen(g.items)}</span>
+                    </button>
+                    <Link className="grid w-14 place-items-center border-l border-linea" aria-label={`Editar ${g.nombre} en Mis comidas`} to={`/comida/guardada/${g.id}`}><Icono nombre="lapiz" clase="size-5" /></Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {d.guardadas.length > 4 && <button type="button" className="enlace" onClick={() => setTodas(!todas)}>{todas ? 'Ver menos' : `Ver las ${d.guardadas.length}`}</button>}
           </Seccion>
-          <Seccion titulo="Registrar con una foto">
-            <div className="mt-2 space-y-3">
-              <Etiqueta texto="Datos que conoces (opcional)">
-                <input className="campo" placeholder="200 g de arroz, 1 cucharada de aceite" value={datos} onChange={(e) => setDatos(e.target.value)} />
-              </Etiqueta>
-              <div className="grid grid-cols-2 gap-2">
-                <Copiar texto={promptComida(datos)} clase="boton-sec">Copiar prompt</Copiar>
-                <Link className="boton" to={`/comida/pegar${sufijo}`}>Pegar JSON</Link>
-              </div>
-              <p>Pega el prompt en Claude junto con la foto y trae aquí su respuesta.</p>
-            </div>
-            <Link className="enlace" to={`/comida/nueva${sufijo}`}>Escribir a mano</Link>
-          </Seccion>
-          <Seccion titulo={fecha === hoy ? 'Comidas de hoy' : 'Comidas del día'}>
-            {!d.comidas.length && <p>Todavía no hay ninguna.</p>}
-            <ul className="divide-y divide-linea">
-              {d.comidas.map((c) => (
-                <li key={c.id}><Link className="flex min-h-14 items-center gap-3 py-2" to={`/comida/editar/${c.id}`}>
-                  <span className="tabular-nums">{c.hora}</span>
-                  <span className="flex-1"><span className="block font-bold text-tinta">{c.nombre}</span>{resumen(c.items)}{c.confianza === 'baja' && ', estimación poco segura'}</span>
-                </Link></li>
-              ))}
-            </ul>
+          <Seccion titulo={fecha === hoy ? 'Lo que comiste hoy' : 'Lo que comiste'}>
+            {!d.comidas.length ? <p>Todavía no hay ninguna.</p> : (
+              <Grupo>{d.comidas.map((c) => (
+                <Fila key={c.id} titulo={c.nombre} a={`/comida/editar/${c.id}`} valor={`${formato(sumar(c.items).kcal, 0)} kcal`}
+                  detalle={`${c.hora}, ${formato(sumar(c.items).prot, 0)} g de proteína${c.confianza === 'baja' ? '. Estimación poco segura' : ''}`} />
+              ))}</Grupo>
+            )}
           </Seccion>
         </>
       )}
@@ -135,10 +130,11 @@ export function ComidaPegar() {
   const [texto, setTexto] = useState(compartido);
   const [r, setR] = useState(() => (compartido ? leerComida(compartido) : undefined));
   const [version, setVersion] = useState(0);
+  const [datos, setDatos] = useState('');
   const leer = (t: string) => { setR(leerComida(t)); setVersion((v) => v + 1); };
   const c: ComidaIA | undefined = r?.ok ? r.datos : undefined;
   return (
-    <Pantalla titulo={c ? 'Revisa la comida' : 'Pegar comida'} volver={`/comida${sufijo}`}>
+    <Pantalla titulo={c ? 'Revisa la comida' : 'Comida con foto'} volver={`/comida${sufijo}`}>
       {c ? (
         <>
           <p className="pt-4 text-gris">Se guardará en {fecha === hoy ? 'hoy' : fechaLarga(fecha).toLowerCase()}.{c.confianza && ` Confianza de la estimación: ${c.confianza}.`}</p>
@@ -146,7 +142,16 @@ export function ComidaPegar() {
             onGuardar={(x, fav) => guardar({ ...x, origen: 'ia', ...(c.confianza ? { confianza: c.confianza } : {}) }, fav)} />
           <button type="button" className="enlace" onClick={() => setR(undefined)}>Volver al texto pegado</button>
         </>
-      ) : <div className="py-4"><Pegar texto={texto} setTexto={setTexto} error={r && !r.ok ? r.error : undefined} onLeer={leer} /></div>}
+      ) : (
+        <ol className="pt-6">
+          <PasoGuia n={1} titulo="Copia las instrucciones">
+            <Etiqueta texto="¿Sabes algún dato? (opcional)"><input className="campo" placeholder="200 g de arroz, 1 cucharada de aceite" value={datos} onChange={(e) => setDatos(e.target.value)} /></Etiqueta>
+            <Copiar texto={promptComida(datos)} clase="boton-sec w-full bg-white">Copiar instrucciones</Copiar>
+          </PasoGuia>
+          <PasoGuia n={2} titulo="Pégalas en Claude con tu foto"><p className="text-gris">Cuando responda, copia su respuesta completa.</p></PasoGuia>
+          <PasoGuia n={3} titulo="Vuelve y pega la respuesta"><PegarRespuesta texto={texto} setTexto={setTexto} error={r && !r.ok ? r.error : undefined} onLeer={leer} /></PasoGuia>
+        </ol>
+      )}
     </Pantalla>
   );
 }

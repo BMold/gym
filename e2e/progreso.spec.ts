@@ -27,18 +27,22 @@ test('gráficas, gasto y sugerencia coinciden con un caso calculado a mano', asy
   }));
   await page.goto('/#/progreso');
   await page.reload();
+  await expect(page.getByText('Subes más lento que tu rango: 0 % por semana')).toBeVisible();
+  await expect(page.getByText('0 de 1 ejercicios mejoran, 1 sin avance')).toBeVisible();
+  const abrir = async (nombre: RegExp) => { await page.goto('/#/progreso'); await page.getByRole('link', { name: nombre }).click(); };
+  await abrir(/^Peso/);
   await expect(page.locator('.recharts-surface').first()).toBeVisible();
   await expect(page.getByRole('definition').filter({ hasText: '70 kg' })).toBeVisible();
   await expect(page.getByText('0 %', { exact: true })).toBeVisible();
   await expect(page.getByText('2500 kcal')).toBeVisible();
   await expect(page.getByText('Sugerencia: +150 kcal')).toBeVisible();
-  await page.getByRole('button', { name: 'Medidas' }).click();
+  await abrir(/^Medidas/);
   await expect(page.getByText('1,5', { exact: true }).first()).toBeVisible();
-  await page.getByRole('button', { name: 'Fuerza' }).click();
+  await abrir(/^Fuerza/);
   await expect(page.getByText('Sin mejorar en 3 sesiones')).toBeVisible();
-  await page.getByRole('button', { name: 'Volumen' }).click();
+  await abrir(/^Series por músculo/);
   await expect(page.getByRole('listitem').filter({ hasText: 'Tríceps' })).toContainText('0,5');
-  await page.getByRole('button', { name: 'Resumen' }).click();
+  await abrir(/^Resumen del mes/);
   await expect(page.getByText('| Press de banca | 80 | 80 | 0 | sí |')).toBeVisible();
 });
 

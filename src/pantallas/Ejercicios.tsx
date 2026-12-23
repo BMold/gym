@@ -3,7 +3,7 @@ import { lazy, Suspense, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useAviso } from '../componentes/Aviso';
 import { CampoNumero, Etiqueta } from '../componentes/Formulario';
-import { Pantalla, Seccion } from '../componentes/Pantalla';
+import { Fila, Grupo, Pantalla, Seccion } from '../componentes/Pantalla';
 import { nuevoId } from '../datos/acciones';
 import { db } from '../datos/db';
 import { fechaLarga } from '../dominio/fechas';
@@ -21,14 +21,11 @@ export function Ejercicios() {
   return (
     <Pantalla titulo="Ejercicios" volver="/entrenar">
       <Link className="boton mt-4 w-full" to="/entrenar/ejercicio/nuevo">Crear ejercicio</Link>
-      <ul className="mt-3 divide-y divide-linea">
+      <div className="mt-4"><Grupo>
         {lista?.filter((e) => archivados || !e.archivado).map((e) => (
-          <li key={e.id}><Link className="flex min-h-14 flex-wrap items-center justify-between gap-x-3 py-1" to={`/entrenar/ejercicio/${e.id}`}>
-            <span className="font-bold">{e.nombre}</span>
-            <span className="text-gris">{e.archivado ? 'Archivado' : e.musculos.filter((m) => m.factor === 1).map((m) => MUSCULOS[m.musculo]).join(', ')}</span>
-          </Link></li>
+          <Fila key={e.id} titulo={e.nombre} a={`/entrenar/ejercicio/${e.id}`} detalle={e.archivado ? 'Archivado' : e.musculos.filter((m) => m.factor === 1).map((m) => MUSCULOS[m.musculo]).join(', ')} />
         ))}
-      </ul>
+      </Grupo></div>
       {hay && <button type="button" className="enlace" onClick={() => setArchivados(!archivados)}>{archivados ? 'Ocultar archivados' : 'Ver archivados'}</button>}
     </Pantalla>
   );
@@ -61,14 +58,12 @@ export function EjercicioPantalla() {
       </Seccion>
       <Seccion titulo="Historial">
         {!sesiones.length && <p>Todavía no lo has registrado.</p>}
-        <ul className="divide-y divide-linea">
+        <Grupo>
           {sesiones.slice(0, 30).map(([sid, ss]) => (
-            <li key={sid}><Link className="block py-2" to={`/entrenar/sesion/${sid}`}>
-              <span className="block font-bold text-tinta">{fechaLarga(ss[0]!.fecha)}</span>
-              {ss.filter((s) => !s.calentamiento).sort((a, b) => a.orden - b.orden).map((s) => `${formato(s.pesoKg, 2)} kg × ${s.reps} (RIR ${formato(s.rir)})`).join('; ') || 'Solo calentamiento'}
-            </Link></li>
+            <Fila key={sid} titulo={fechaLarga(ss[0]!.fecha)} a={`/entrenar/sesion/${sid}`} detalle={
+              ss.filter((s) => !s.calentamiento).sort((a, b) => a.orden - b.orden).map((s) => `${formato(s.pesoKg, 2)} kg × ${s.reps}`).join(', ') || 'Solo calentamiento'} />
           ))}
-        </ul>
+        </Grupo>
       </Seccion>
       <Seccion titulo="Datos del ejercicio">
         {editar ? <FormEjercicio inicial={e} onListo={() => setEditar(false)} /> : (

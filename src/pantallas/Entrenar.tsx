@@ -2,11 +2,13 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Confirmar, Paso, Etiqueta } from '../componentes/Formulario';
-import { Pantalla, Seccion } from '../componentes/Pantalla';
+import { Fila, Grupo, Pantalla, Seccion } from '../componentes/Pantalla';
+import { TarjetaDia } from '../componentes/TarjetaDia';
 import { useAviso } from '../componentes/Aviso';
 import { diaQueToca, iniciarSesion, nuevoId, sesionAbierta } from '../datos/acciones';
 import { db } from '../datos/db';
 import { fechaLarga, fechaLocal } from '../dominio/fechas';
+import { minutosEstimados } from '../dominio/progresion';
 import type { Actividad, DiaRutina } from '../dominio/tipos';
 
 export function Entrenar() {
@@ -16,6 +18,7 @@ export function Entrenar() {
     dias: await db.diasRutina.orderBy('orden').toArray(),
     abierta: await sesionAbierta(),
     toca: await diaQueToca(),
+    nombres: new Map((await db.ejercicios.toArray()).map((e) => [e.id, e.nombre])),
     sesiones: (await db.sesiones.orderBy('fecha').reverse().toArray()).filter((s) => s.fin !== undefined).sort((a, b) => b.inicio - a.inicio),
   }));
   const empezar = async (dia?: DiaRutina) => navegar(`/entrenar/sesion/${await iniciarSesion(dia)}`);
@@ -24,47 +27,36 @@ export function Entrenar() {
   return (
     <Pantalla titulo="Entrenar">
       {d.abierta ? (
-        <Seccion titulo={`${d.abierta.nombreDia} en curso`}>
-          <Link to={`/entrenar/sesion/${d.abierta.id}`} className="boton mt-2 w-full">Continuar entrenamiento</Link>
-        </Seccion>
+        <section className="mt-5 rounded-xl bg-white p-4">
+          <p className="text-gris">En curso</p>
+          <h2 className="text-3xl font-extrabold [font-stretch:118%]">{d.abierta.nombreDia}</h2>
+          <Link to={`/entrenar/sesion/${d.abierta.id}`} className="boton mt-4 min-h-14 w-full text-lg">Continuar entrenamiento</Link>
+        </section>
       ) : (
-        <Seccion titulo="Elige el día">
-          <ul className="mt-2 space-y-2">
-            {d.dias.map((dia) => {
-              const toca = dia.id === d.toca?.id;
-              return (
-                <li key={dia.id}>
-                  <button type="button" onClick={() => void empezar(dia)}
-                    className={`flex min-h-16 w-full items-center justify-between gap-3 rounded-lg px-4 text-left text-tinta ${toca ? 'bg-amarillo' : 'bg-white'}`}>
-                    <span className="text-lg font-bold">{dia.nombre}</span>
-                    <span>{toca ? 'Toca hoy' : `${dia.ejercicios.length} ejercicios`}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          <button type="button" className="enlace mt-1" onClick={() => void empezar()}>Entrenamiento libre</button>
-        </Seccion>
+        <>
+          {d.toca && <TarjetaDia dia={d.toca} nombres={d.nombres} />}
+          <Seccion titulo={d.toca ? 'O empieza otro día' : 'Elige el día'}>
+            <Grupo>
+              {d.dias.filter((x) => x.id !== d.toca?.id).map((dia) => (
+                <Fila key={dia.id} titulo={dia.nombre} detalle={`${dia.ejercicios.length} ejercicios, unos ${minutosEstimados(dia.ejercicios)} min`} accion="Empezar" alTocar={() => void empezar(dia)} />
+              ))}
+              <Fila titulo="Entrenamiento libre" detalle="Eliges los ejercicios sobre la marcha" accion="Empezar" alTocar={() => void empezar()} />
+            </Grupo>
+          </Seccion>
+        </>
       )}
-      <Seccion titulo="Rutina y ejercicios">
-        <div className="flex flex-wrap gap-x-6">
-          <Link className="enlace" to="/entrenar/rutina">Editar rutina</Link>
-          <Link className="enlace" to="/entrenar/ejercicios">Ver ejercicios</Link>
-          <Link className="enlace" to="/entrenar/dictar">Pasar notas a registro</Link>
-        </div>
+      <Seccion titulo="Tu rutina">
+        <Grupo>
+          <Fila icono="lapiz" titulo="Editar rutina" detalle="Días, ejercicios, series y descansos" a="/entrenar/rutina" />
+          <Fila icono="entrenar" titulo="Ejercicios" detalle="Historial de cada uno y crear nuevos" a="/entrenar/ejercicios" />
+          <Fila icono="mas" titulo="Pasar notas a registro" detalle="Para un entrenamiento que ya hiciste" a="/entrenar/dictar" />
+        </Grupo>
       </Seccion>
       <Actividades />
       <Seccion titulo="Entrenamientos anteriores">
-        {d.sesiones.length === 0 && <p>Todavía no hay ninguno.</p>}
-        <ul className="divide-y divide-linea">
-          {d.sesiones.slice(0, limite).map((s) => (
-            <li key={s.id}>
-              <Link to={`/entrenar/sesion/${s.id}`} className="flex min-h-14 items-center justify-between gap-3">
-                <span className="font-bold text-tinta">{s.nombreDia}</span><span className="text-right">{fechaLarga(s.fecha)}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        {d.sesiones.length === 0 ? <p>Aquí aparecerán cuando termines el primero.</p> : (
+          <Grupo>{d.sesiones.slice(0, limite).map((s) => <Fila key={s.id} titulo={s.nombreDia} detalle={fechaLarga(s.fecha)} a={`/entrenar/sesion/${s.id}`} />)}</Grupo>
+        )}
         {d.sesiones.length > limite && <button type="button" className="enlace" onClick={() => setLimite(limite + 20)}>Ver más</button>}
       </Seccion>
     </Pantalla>
@@ -82,15 +74,15 @@ function Actividades() {
 
   return (
     <Seccion titulo="Fútbol y otra actividad">
-      <ul className="divide-y divide-linea">
-        {recientes?.map((x) => (
-          <li key={x.id} className="flex flex-wrap items-center justify-between gap-x-3">
-            <span>{fechaLarga(x.fecha)}: {x.tipo === 'futbol' ? 'fútbol' : 'otra'}, {x.minutos} min, {INTENSIDAD[x.intensidad].toLowerCase()}</span>
+      {!!recientes?.length && (
+        <Grupo>{recientes.map((x) => (
+          <li key={x.id} className="flex min-h-14 flex-wrap items-center justify-between gap-x-3 px-4">
+            <span className="min-w-0 flex-1 py-2"><span className="block font-bold text-tinta">{x.tipo === 'futbol' ? 'Fútbol' : 'Otra actividad'}, {x.minutos} min</span>{fechaLarga(x.fecha)}, intensidad {INTENSIDAD[x.intensidad].toLowerCase()}</span>
             <Confirmar texto="Borrar" pregunta="¿Borrar esta actividad?" accion="Borrar actividad" onConfirmar={() => db.actividades.delete(x.id)} />
           </li>
-        ))}
-      </ul>
-      {!abierto ? <button type="button" className="enlace" onClick={() => { setA({ ...a, fecha: fechaLocal() }); setAbierto(true); }}>Añadir actividad</button> : (
+        ))}</Grupo>
+      )}
+      {!abierto ? <button type="button" className="boton-sec mt-2 w-full" onClick={() => { setA({ ...a, fecha: fechaLocal() }); setAbierto(true); }}>Añadir actividad</button> : (
         <form className="mt-2 space-y-3" onSubmit={(e) => {
           e.preventDefault();
           if (!minutos || !a.fecha) return;

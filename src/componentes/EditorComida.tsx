@@ -6,7 +6,7 @@ import type { Item } from '../dominio/tipos';
 import { CampoNumero, Etiqueta } from './Formulario';
 
 type Numeros = { [K in Exclude<keyof Item, 'nombre'>]: number | undefined };
-interface Fila extends Numeros { clave: string; nombre: string; /** Valores de referencia para reescalar */ base: Item }
+interface Fila extends Numeros { clave: string; abierta: boolean; nombre: string; /** Valores de referencia para reescalar */ base: Item }
 const MACROS = [['kcal', 'kcal'], ['prot', 'Prot. (g)'], ['carb', 'Carb. (g)'], ['grasa', 'Grasa (g)']] as const;
 
 const completo = (f: Fila): Item | undefined => {
@@ -14,9 +14,9 @@ const completo = (f: Fila): Item | undefined => {
   if (!nombre.trim() || g === undefined || kcal === undefined || prot === undefined || carb === undefined || grasa === undefined) return undefined;
   return { nombre: nombre.trim(), g, kcal, prot, carb, grasa };
 };
-const aFila = (i: Item): Fila => ({ ...i, clave: nuevoId(), base: i });
+const aFila = (i: Item): Fila => ({ ...i, clave: nuevoId(), abierta: false, base: i });
 const VACIO: Item = { nombre: '', g: 100, kcal: 0, prot: 0, carb: 0, grasa: 0 };
-const filaVacia = (): Fila => ({ ...aFila(VACIO), kcal: undefined, prot: undefined, carb: undefined, grasa: undefined });
+const filaVacia = (): Fila => ({ ...aFila(VACIO), abierta: true, kcal: undefined, prot: undefined, carb: undefined, grasa: undefined });
 
 export function EditorComida({ nombre: nombreIni, items, textoGuardar, ofrecerGuardada, onGuardar }: {
   nombre: string; items: Item[]; textoGuardar: string; ofrecerGuardada: boolean;
@@ -52,20 +52,23 @@ export function EditorComida({ nombre: nombreIni, items, textoGuardar, ofrecerGu
     }}>
       <Etiqueta texto="Nombre de la comida"><input className="campo" value={nombre} onChange={(e) => setNombre(e.target.value)} /></Etiqueta>
       <p className="text-gris">Al cambiar los gramos, las calorías y los macros se ajustan en proporción.</p>
-      <ul className="divide-y divide-linea border-y border-linea">
+      <ul className="space-y-2">
         {filas.map((f, i) => (
-          <li key={f.clave} className="space-y-2 py-4">
+          <li key={f.clave} className="space-y-2 rounded-xl bg-white p-4 pb-2">
             <div className="grid grid-cols-[1fr_6rem] gap-2">
               <Etiqueta texto={`Alimento ${i + 1}`}><input className="campo" value={f.nombre} onChange={(e) => cambiar(f.clave, (x) => ({ ...x, nombre: e.target.value }))} /></Etiqueta>
               <CampoNumero etiqueta="Gramos" valor={f.g} onChange={(g) => cambiarGramos(f.clave, g)} />
             </div>
-            <div className="grid grid-cols-4 gap-2">
+            {f.abierta ? <div className="grid grid-cols-4 gap-2">
               {MACROS.map(([c, etiqueta]) => <CampoNumero key={c} etiqueta={etiqueta} valor={f[c]} onChange={(v) => cambiarMacro(f.clave, c, v)} />)}
-            </div>
+            </div> : <p><span className="font-bold">{formato(f.kcal ?? 0, 0)} kcal</span> <span className="text-gris">con {formato(f.prot ?? 0)} g de proteína, {formato(f.carb ?? 0)} g de carbohidratos y {formato(f.grasa ?? 0)} g de grasa</span></p>}
             {listos[i] && kcalNoCuadra(listos[i]) && (
               <p className="border-l-4 border-amarillo pl-3">Revisa este alimento: sus macros dan unas {formato(kcalDeMacros(listos[i]), 0)} kcal, no {formato(listos[i].kcal, 0)}.</p>
             )}
-            <button type="button" className="enlace text-rojo" onClick={() => setFilas((fs) => fs.filter((x) => x.clave !== f.clave))}>Quitar alimento</button>
+            <div className="flex justify-between gap-3">
+              {f.abierta ? <span /> : <button type="button" className="min-h-12 font-bold text-azul" onClick={() => cambiar(f.clave, (x) => ({ ...x, abierta: true }))}>Corregir valores</button>}
+              <button type="button" className="min-h-12 font-bold text-rojo" onClick={() => setFilas((fs) => fs.filter((x) => x.clave !== f.clave))}>Quitar</button>
+            </div>
           </li>
         ))}
       </ul>

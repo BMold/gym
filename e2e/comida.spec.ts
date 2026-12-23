@@ -9,20 +9,22 @@ test('pega, corrige gramos, guarda y repite con un toque', async ({ page }) => {
   await page.getByLabel('Proteína al día').fill('130');
   await page.getByRole('button', { name: 'Guardar metas' }).click();
 
-  await page.getByRole('button', { name: 'Copiar prompt' }).click();
+  await page.getByRole('link', { name: 'Con una foto' }).click();
+  await page.getByRole('button', { name: 'Copiar instrucciones' }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('"tipo":"comida"');
   await page.evaluate((t) => navigator.clipboard.writeText(t), `Claro:\n\`\`\`json\n${JSON_OK}\n\`\`\``);
-  await page.getByRole('link', { name: 'Pegar JSON' }).click();
   await page.getByRole('button', { name: 'Pegar respuesta' }).click();
 
   await page.getByLabel('Gramos').first().fill('300');
-  await expect(page.getByLabel('kcal').first()).toHaveValue('390');
+  await expect(page.getByText('390 kcal')).toBeVisible();
+  await page.getByRole('button', { name: 'Corregir valores' }).first().click();
+  await expect(page.getByLabel('kcal')).toHaveValue('390');
   await expect(page.getByText('555 kcal')).toBeVisible();
   await page.getByLabel('Añadir a Mis comidas').check();
   await page.getByRole('button', { name: 'Guardar comida' }).click();
   await expect(page.getByText('de 2800 kcal')).toContainText('555');
 
-  await page.getByRole('button', { name: /^Almuerzo/ }).click();
+  await page.getByRole('button', { name: /Almuerzo/ }).click();
   await expect(page.getByText('de 2800 kcal')).toContainText('1110');
   await page.getByRole('button', { name: 'Deshacer' }).click();
   await expect(page.getByText('de 2800 kcal')).toContainText('555');
@@ -30,6 +32,7 @@ test('pega, corrige gramos, guarda y repite con un toque', async ({ page }) => {
 
 test('un JSON roto no guarda nada y conserva el texto', async ({ page }) => {
   await page.goto('/#/comida/pegar');
+  await page.getByText('Pegar a mano').click();
   for (const [roto, error] of [
     [JSON_OK.slice(0, -40), 'cortado'], [JSON_OK.replace('"kcal":195,', ''), 'Alimento 1, kcal: falta'], [JSON_OK.replace('"prot":4', '"prot":-4'), 'no puede ser negativo'],
   ] as const) {
