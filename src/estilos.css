@@ -1,0 +1,35 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/archivo/standard.css';
+
+/* Colores de los discos olímpicos: azul 20 kg, amarillo 15 kg, rojo 25 kg. */
+@theme {
+  --font-sans: 'Archivo Variable', system-ui, sans-serif;
+  --color-fondo: #edf0f4;
+  --color-tinta: #10203f;
+  --color-gris: #51607a;
+  --color-linea: #c6cfdb;
+  --color-azul: #1b4fa8;
+  --color-amarillo: #f7c325;
+  --color-rojo: #b80d28;
+}
+
+@layer base {
+  html { background: var(--color-fondo); color: var(--color-tinta); -webkit-tap-highlight-color: transparent; }
+  body { min-height: 100dvh; }
+  h1 { font-stretch: 118%; font-weight: 800; letter-spacing: -0.01em; }
+  h2 { font-weight: 700; }
+  :focus-visible { outline: 3px solid var(--color-amarillo); outline-offset: 2px; box-shadow: 0 0 0 2px var(--color-tinta); }
+}
+
+@utility campo {
+  @apply min-h-12 w-full rounded-lg border border-gris/60 bg-white px-3 text-tinta aria-invalid:border-rojo aria-invalid:border-2;
+}
+@utility boton {
+  @apply inline-flex min-h-12 items-center justify-center rounded-lg bg-amarillo px-5 text-center font-bold text-tinta active:brightness-95 disabled:bg-linea disabled:text-gris;
+}
+@utility boton-sec {
+  @apply inline-flex min-h-12 items-center justify-center rounded-lg border-2 border-tinta/70 px-4 text-center font-bold text-tinta active:bg-white disabled:border-linea disabled:text-gris;
+}
+@utility enlace {
+  @apply inline-flex min-h-12 items-center font-bold text-azul underline underline-offset-4;
+}
